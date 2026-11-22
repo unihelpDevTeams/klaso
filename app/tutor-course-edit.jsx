@@ -152,12 +152,12 @@ export default function TutorCourseEditScreen() {
     if (!courseLoaded || saving || deleting) return
 
     showAlert(
-      'Delete tutorial?',
-      'This will permanently remove the tutorial and its lessons. This action can’t be undone. Tutorials with a purchase can’t be deleted.',
+      'Remove tutorial from the catalog?',
+      'If nobody has purchased it, this permanently deletes the tutorial and media. If learners already have access, it is retired from discovery and they keep lifetime access.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Delete tutorial',
+          text: 'Remove tutorial',
           style: 'destructive',
           onPress: async () => {
             setDeleting(true)
@@ -165,8 +165,10 @@ export default function TutorCourseEditScreen() {
             try {
               const result = await deleteTutorTutorial(courseId)
               showAlert(
-                'Tutorial deleted',
-                `The tutorial was removed. ${result.deletedMediaCount} media file${result.deletedMediaCount === 1 ? '' : 's'} were also removed.`,
+                result.retired ? 'Tutorial retired' : 'Tutorial deleted',
+                result.retired
+                  ? 'The tutorial is no longer listed or available for new purchase. Existing learners keep lifetime access.'
+                  : `The tutorial was removed. ${result.deletedMediaCount} media file${result.deletedMediaCount === 1 ? '' : 's'} were also removed.`,
                 [{ text: 'Done', onPress: () => router.back() }]
               )
             } catch (deleteError) {
@@ -263,7 +265,7 @@ export default function TutorCourseEditScreen() {
               ) : (
                 <>
                   <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                  <Text style={[styles.deleteButtonText, { color: colors.danger }]}>Delete tutorial</Text>
+                  <Text style={[styles.deleteButtonText, { color: colors.danger }]}>Remove tutorial</Text>
                 </>
               )}
             </Pressable>

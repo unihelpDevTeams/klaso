@@ -137,8 +137,8 @@ export default function PurchasesScreen() {
             style={[
               styles.subjectTag,
               {
-                backgroundColor: isDark ? '#14331C' : '#E8F5E9',
-                color: isDark ? '#4ADE80' : '#15803D',
+                backgroundColor: isDark ? '#172554' : '#EFF6FF',
+                color: isDark ? '#60A5FA' : '#1D4ED8',
               },
             ]}
           >
@@ -170,7 +170,7 @@ export default function PurchasesScreen() {
           <View
             style={[
               styles.progressBarTrack,
-              { backgroundColor: isDark ? '#233228' : '#E5E7EB' },
+              { backgroundColor: isDark ? '#253353' : '#E5E7EB' },
             ]}
           >
             <View
@@ -188,7 +188,7 @@ export default function PurchasesScreen() {
         <View
           style={[
             styles.cardBottomRow,
-            { borderTopColor: isDark ? '#233228' : '#F3F4F6' },
+            { borderTopColor: isDark ? '#253353' : '#F3F4F6' },
           ]}
         >
           <Text
@@ -214,8 +214,8 @@ export default function PurchasesScreen() {
       ]}
       onPress={() =>
         router.push({
-          pathname: '/course-details',
-          params: { id: item.courseId || item.id, title: item.title },
+          pathname: '/screens/lesson',
+          params: { courseId: item.courseId || item.id, title: item.title },
         })
       }
     >
@@ -232,8 +232,8 @@ export default function PurchasesScreen() {
             style={[
               styles.subjectTag,
               {
-                backgroundColor: isDark ? '#14331C' : '#E8F5E9',
-                color: isDark ? '#4ADE80' : '#15803D',
+                backgroundColor: isDark ? '#172554' : '#EFF6FF',
+                color: isDark ? '#60A5FA' : '#1D4ED8',
               },
             ]}
           >
@@ -257,7 +257,7 @@ export default function PurchasesScreen() {
         <View
           style={[
             styles.savedBottomRow,
-            { borderTopColor: isDark ? '#233228' : '#F3F4F6' },
+            { borderTopColor: isDark ? '#253353' : '#F3F4F6' },
           ]}
         >
           <Text style={[styles.savedPrice, { color: colors.primary }]}>
@@ -283,7 +283,7 @@ export default function PurchasesScreen() {
         <View
           style={[
             styles.receiptIconBadge,
-            { backgroundColor: isDark ? '#14331C' : '#DCFCE7' },
+            { backgroundColor: isDark ? '#172554' : '#DBEAFE' },
           ]}
         >
           <Ionicons name="receipt-outline" size={20} color={colors.primary} />
@@ -296,7 +296,7 @@ export default function PurchasesScreen() {
             {item.reference || item.id}
           </Text>
             <View style={styles.statusSuccessBadge}>
-              <Ionicons name="ellipse" size={9} color={item.status?.toLowerCase() === 'completed' ? '#15803D' : colors.textMuted} />
+              <Ionicons name="ellipse" size={9} color={item.status?.toLowerCase() === 'completed' ? '#1D4ED8' : colors.textMuted} />
               <Text style={[styles.statusSuccessText, { color: colors.textMuted }]}>{item.status || '—'}</Text>
           </View>
         </View>
@@ -369,7 +369,7 @@ export default function PurchasesScreen() {
                 styles.tabItem,
                 isActive && [
                   styles.tabItemActive,
-                  { backgroundColor: isDark ? '#1C2920' : '#FFFFFF' },
+                  { backgroundColor: isDark ? '#1E293B' : '#FFFFFF' },
                 ],
               ]}
               onPress={() => setActiveTab(tab.id)}
@@ -433,7 +433,7 @@ export default function PurchasesScreen() {
               <View
                 style={[
                   styles.emptyIconCircle,
-                  { backgroundColor: isDark ? '#14331C' : '#DCFCE7' },
+                  { backgroundColor: isDark ? '#172554' : '#DBEAFE' },
                 ]}
               >
                 <Ionicons
@@ -501,7 +501,7 @@ export default function PurchasesScreen() {
                   style={[
                     styles.receiptCardBox,
                     {
-                      backgroundColor: isDark ? '#1C2920' : '#F9FAFB',
+                      backgroundColor: isDark ? '#1E293B' : '#F9FAFB',
                       borderColor: colors.border,
                     },
                   ]}
@@ -510,7 +510,7 @@ export default function PurchasesScreen() {
                     <Text style={[styles.receiptBrand, { color: colors.primary }]}>
                       KLASO ACADEMY
                     </Text>
-                    <View style={[styles.receiptPaidTag, { backgroundColor: selectedReceipt.status?.toLowerCase() === 'completed' ? '#15803D' : colors.textMuted }]}>
+                    <View style={[styles.receiptPaidTag, { backgroundColor: selectedReceipt.status?.toLowerCase() === 'completed' ? '#1D4ED8' : colors.textMuted }]}>
                       <Text style={styles.receiptPaidText}>{selectedReceipt.status || '—'}</Text>
                     </View>
                   </View>
@@ -637,7 +637,7 @@ const styles = StyleSheet.create({
   courseThumb: {
     height: 120,
     width: '100%',
-    backgroundColor: '#0F1A13',
+    backgroundColor: '#0F172A',
   },
   courseContent: {
     padding: 14,
@@ -787,13 +787,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#DBEAFE',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
   },
   statusSuccessText: {
-    color: '#15803D',
+    color: '#1D4ED8',
     fontSize: 10,
     fontWeight: '800',
   },
@@ -900,13 +900,13 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   receiptPaidTag: {
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#DBEAFE',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
   },
   receiptPaidText: {
-    color: '#15803D',
+    color: '#1D4ED8',
     fontSize: 10,
     fontWeight: '800',
   },

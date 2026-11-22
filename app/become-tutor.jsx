@@ -1,4 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
+import * as DocumentPicker from 'expo-document-picker'
+import { File } from 'expo-file-system'
 import { useRouter } from 'expo-router'
 import { doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore'
 import React, { useState } from 'react'
@@ -17,6 +19,9 @@ import { auth, db } from '../firebase/config'
 import { useTheme } from '../context/ThemeContext'
 import { useAppDialog } from '../context/AppDialogContext'
 
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'
+const MAX_CREDENTIAL_SIZE = 10 * 1024 * 1024
+
 const applicationSteps = [
   'Complete your teaching profile',
   'Submit it for administrator review',
@@ -32,9 +37,59 @@ export default function BecomeTutorScreen() {
   const [education, setEducation] = useState('')
   const [hourlyRate, setHourlyRate] = useState('')
   const [bio, setBio] = useState('')
+  const [credential, setCredential] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [errors, setErrors] = useState({})
   const [submitError, setSubmitError] = useState('')
+
+  const pickCredential = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      })
+      if (result.canceled || !result.assets?.[0]) return
+
+      const file = result.assets[0]
+      if (file.size && file.size > MAX_CREDENTIAL_SIZE) {
+        setErrors((current) => ({ ...current, credential: 'Use a document smaller than 10 MB.' }))
+        return
+      }
+      setCredential(file)
+      setErrors((current) => ({ ...current, credential: '' }))
+      setSubmitError('')
+    } catch (error) {
+      console.error('Unable to select tutor credential:', error)
+      setSubmitError("We couldn't open your files. Please try again.")
+    }
+  }
+
+  const uploadCredential = async () => {
+    if (!credential?.uri || !auth.currentUser) throw new Error('Credential file is missing.')
+    const filename = credential.name || `tutor-credential-${Date.now()}`
+    const formData = new FormData()
+    formData.append('file', new File(credential.uri), filename)
+    const idToken = await auth.currentUser.getIdToken()
+    const response = await fetch(`${API_URL}/api/upload-media?folder=klaso%2Fcredentials`, {
+      method: 'POST', headers: { Authorization: `Bearer ${idToken}` }, body: formData,
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(data.error || 'Credential upload failed.')
+    return { key: data.key, name: filename, mimeType: credential.mimeType || '', size: credential.size || 0, uploadedAt: serverTimestamp() }
+  }
+
+  const removeCredential = async (key) => {
+    if (!key || !auth.currentUser) return
+    try {
+      const idToken = await auth.currentUser.getIdToken()
+      await fetch(`${API_URL}/api/delete-media`, {
+        method: 'DELETE', headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ key }),
+      })
+    } catch (error) {
+      console.error('Unable to remove unfinished credential upload:', error)
+    }
+  }
 
   const handleSubmitApplication = async () => {
     if (!auth.currentUser) {
@@ -45,6 +100,7 @@ export default function BecomeTutorScreen() {
     const parsedHourlyRate = Number(hourlyRate)
     const nextErrors = {
       subject: subject.trim() ? '' : 'Enter the subject you teach.',
+      credential: credential ? '' : 'Upload a certificate, academic result, or other teaching credential.',
       hourlyRate: Number.isFinite(parsedHourlyRate) && parsedHourlyRate > 0 ? '' : 'Enter a valid hourly rate.',
       bio: bio.trim().length >= 20 ? '' : 'Write at least 20 characters about your teaching experience.',
     }
@@ -55,6 +111,7 @@ export default function BecomeTutorScreen() {
     }
 
     setSubmitting(true)
+    let uploadedCredentialKey = ''
     try {
       const userRef = doc(db, 'users', auth.currentUser.uid)
       const profileSnapshot = await getDoc(userRef)
@@ -77,6 +134,9 @@ export default function BecomeTutorScreen() {
         throw new Error('This account can’t submit a tutor application.')
       }
 
+      const credentialDocument = await uploadCredential()
+      uploadedCredentialKey = credentialDocument.key
+
       await updateDoc(userRef, {
         role: 'tutor',
         approved: false,
@@ -84,6 +144,7 @@ export default function BecomeTutorScreen() {
         education: education.trim(),
         hourlyRate: parsedHourlyRate,
         bio: bio.trim(),
+        credential: credentialDocument,
         appliedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       })
@@ -95,6 +156,7 @@ export default function BecomeTutorScreen() {
       )
     } catch (err) {
       console.error('Unable to submit tutor application:', err)
+      await removeCredential(uploadedCredentialKey)
       setSubmitError('We couldn’t submit your application. Please try again.')
     } finally {
       setSubmitting(false)
@@ -111,7 +173,7 @@ export default function BecomeTutorScreen() {
             onPress={() => router.back()}
             style={[
               styles.backButton,
-              { backgroundColor: isDark ? '#1C2920' : '#FFFFFF', borderColor: colors.border },
+              { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: colors.border },
             ]}
             hitSlop={8}
           >
@@ -140,7 +202,7 @@ export default function BecomeTutorScreen() {
               <View
                 style={[
                   styles.checkCircle,
-                  { backgroundColor: isDark ? '#14331C' : '#DCFCE7' },
+                  { backgroundColor: isDark ? '#172554' : '#DBEAFE' },
                 ]}
               >
                 <Text style={[styles.stepNumber, { color: colors.primary }]}>{index + 1}</Text>
@@ -200,6 +262,25 @@ export default function BecomeTutorScreen() {
               value={education}
               onChangeText={setEducation}
             />
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Text style={[styles.label, { color: colors.text }]}>Proof of qualification</Text>
+            <Text style={[styles.helperText, { color: colors.textMuted }]}>Upload one certificate, transcript, or current-semester result (PDF, JPG, PNG, or WEBP; up to 10 MB). It is only shown to administrators reviewing your application.</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Upload proof of qualification"
+              onPress={pickCredential}
+              style={[styles.credentialPicker, { backgroundColor: colors.inputBg, borderColor: errors.credential ? colors.danger : colors.border }]}
+            >
+              <Ionicons name={credential ? 'document-text' : 'cloud-upload-outline'} size={20} color={credential ? colors.primary : colors.textMuted} />
+              <View style={styles.credentialCopy}>
+                <Text numberOfLines={1} style={[styles.credentialTitle, { color: colors.text }]}>{credential?.name || 'Choose credential file'}</Text>
+                <Text style={[styles.credentialSub, { color: colors.textMuted }]}>{credential ? 'Ready to submit' : 'PDF or image file'}</Text>
+              </View>
+              {credential ? <Ionicons name="checkmark-circle" size={20} color={colors.primary} /> : null}
+            </Pressable>
+            {errors.credential ? <Text style={[styles.fieldError, { color: colors.danger }]}>{errors.credential}</Text> : null}
           </View>
 
           <View style={styles.fieldGroup}>
@@ -337,6 +418,11 @@ const styles = StyleSheet.create({
   },
   textArea: { minHeight: 112, textAlignVertical: 'top' },
   fieldError: { fontSize: 12, lineHeight: 17, marginTop: 5 },
+  helperText: { fontSize: 12, lineHeight: 17, marginBottom: 8 },
+  credentialPicker: { alignItems: 'center', borderRadius: 10, borderStyle: 'dashed', borderWidth: 1, flexDirection: 'row', gap: 10, minHeight: 66, paddingHorizontal: 14, paddingVertical: 10 },
+  credentialCopy: { flex: 1 },
+  credentialTitle: { fontSize: 13, fontWeight: '700' },
+  credentialSub: { fontSize: 12, marginTop: 2 },
   errorNotice: { alignItems: 'flex-start', borderRadius: 10, borderWidth: 1, flexDirection: 'row', gap: 8, marginTop: 14, padding: 12 },
   errorNoticeText: { flex: 1, fontSize: 12, lineHeight: 18 },
   primaryButton: {

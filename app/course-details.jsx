@@ -328,16 +328,17 @@ export default function CourseDetailsScreen() {
 
   const handleEnroll = async () => {
     if (!course) return
-    if (!auth.currentUser) {
-      showAlert('Sign in to continue', 'Sign in to purchase this tutorial.')
-      return
-    }
 
-    if (purchaseStatus.purchased) {
+    if (course.price === 0 || purchaseStatus.purchased) {
       router.push({
         pathname: '/screens/lesson',
         params: { courseId: course.id, title: course.title, videoUrl: course.videoUrl },
       })
+      return
+    }
+
+    if (!auth.currentUser) {
+      showAlert('Sign in to continue', 'Sign in to purchase this tutorial.')
       return
     }
 
@@ -358,7 +359,7 @@ export default function CourseDetailsScreen() {
       await WebBrowser.openBrowserAsync(result.checkoutUrl, {
         showInRecents: true,
         controlsColor: colors.primary,
-        toolbarColor: '#0B110D',
+        toolbarColor: '#0B1020',
       })
 
       showAlert(
@@ -435,7 +436,7 @@ export default function CourseDetailsScreen() {
             <Ionicons
               name={isBookmarked ? 'bookmark' : 'bookmark-outline'}
               size={22}
-              color={isBookmarked ? '#4ADE80' : '#FFFFFF'}
+              color={isBookmarked ? '#60A5FA' : '#FFFFFF'}
             />
           </Pressable>
           <Pressable
@@ -661,7 +662,7 @@ export default function CourseDetailsScreen() {
           <View
             style={[
               styles.segmentedTabs,
-              { backgroundColor: isDark ? '#1C2920' : '#F3F4F6' },
+              { backgroundColor: isDark ? '#1E293B' : '#F3F4F6' },
             ]}
           >
             <Pressable
@@ -669,7 +670,7 @@ export default function CourseDetailsScreen() {
                 styles.segmentTab,
                 activeTab === 'overview' && [
                   styles.segmentTabActive,
-                  { backgroundColor: isDark ? '#263A2D' : '#FFFFFF' },
+                  { backgroundColor: isDark ? '#263B61' : '#FFFFFF' },
                 ],
               ]}
               onPress={() => setActiveTab('overview')}
@@ -691,7 +692,7 @@ export default function CourseDetailsScreen() {
                 styles.segmentTab,
                 activeTab === 'curriculum' && [
                   styles.segmentTabActive,
-                  { backgroundColor: isDark ? '#263A2D' : '#FFFFFF' },
+                  { backgroundColor: isDark ? '#263B61' : '#FFFFFF' },
                 ],
               ]}
               onPress={() => setActiveTab('curriculum')}
@@ -957,7 +958,7 @@ const styles = StyleSheet.create({
     height: 240,
     width: '100%',
     position: 'relative',
-    backgroundColor: '#0A120D',
+    backgroundColor: '#0B1020',
   },
   heroImage: {
     width: '100%',
@@ -985,7 +986,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: '#15803D',
+    backgroundColor: '#1D4ED8',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1094,7 +1095,7 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: '#0F1A13',
+    backgroundColor: '#0F172A',
   },
   tutorAvatarFallback: {
     alignItems: 'center',

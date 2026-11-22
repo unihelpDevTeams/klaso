@@ -184,9 +184,9 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     padding: 20,
   },
-  balanceLabel: { color: '#DDEDE1', fontSize: 13, fontWeight: '600' },
+  balanceLabel: { color: '#DBEAFE', fontSize: 13, fontWeight: '600' },
   balanceAmount: { marginTop: 12, color: '#FFFFFF', fontSize: 32, fontWeight: '800' },
-  balanceMeta: { marginTop: 6, color: '#DDEDE1', fontSize: 13 },
+  balanceMeta: { marginTop: 6, color: '#DBEAFE', fontSize: 13 },
   actionRow: { marginTop: 18, flexDirection: 'row', gap: 12 },
   primaryButton: {
     flex: 1,

@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useRouter } from 'expo-router'
-import { collection, onSnapshot, query, where } from 'firebase/firestore'
+import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore'
 import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -19,6 +20,11 @@ function getTimestamp(value) {
   if (typeof value?.toMillis === 'function') return value.toMillis()
   if (value instanceof Date) return value.getTime()
   return 0
+}
+
+function initialsOf(name) {
+  const words = String(name || 'Klaso user').trim().split(/\s+/).filter(Boolean)
+  return words.slice(0, 2).map((word) => word.charAt(0)).join('').toUpperCase()
 }
 
 function formatMessageTime(value) {
@@ -59,6 +65,7 @@ export default function MessagesScreen() {
   const { colors } = useTheme()
   const router = useRouter()
   const [conversations, setConversations] = useState([])
+  const [participantProfiles, setParticipantProfiles] = useState({})
   const [loading, setLoading] = useState(Boolean(auth.currentUser))
   const [error, setError] = useState('')
 
@@ -104,6 +111,40 @@ export default function MessagesScreen() {
     }
   }, [])
 
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadParticipantProfiles() {
+      const uniqueIds = [...new Set(conversations.map((item) => item.id).filter(Boolean))]
+      if (!uniqueIds.length) {
+        setParticipantProfiles({})
+        return
+      }
+
+      const entries = await Promise.all(uniqueIds.map(async (participantId) => {
+        try {
+          const snapshot = await getDoc(doc(db, 'users', participantId))
+          if (!snapshot.exists()) return [participantId, null]
+          const profile = snapshot.data()
+          return [participantId, {
+            name: profile.displayName || profile.name || '',
+            photoURL: profile.photoURL || profile.avatar || '',
+          }]
+        } catch (error) {
+          console.error('Unable to load conversation profile:', error)
+          return [participantId, null]
+        }
+      }))
+
+      if (!cancelled) setParticipantProfiles(Object.fromEntries(entries))
+    }
+
+    loadParticipantProfiles()
+    return () => {
+      cancelled = true
+    }
+  }, [conversations])
+
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
       <Header showBack title="Messages" subtitle="Your conversations" />
@@ -134,13 +175,16 @@ export default function MessagesScreen() {
             ItemSeparatorComponent={() => <View style={[styles.separator, { backgroundColor: colors.border }]} />}
             renderItem={({ item }) => {
               const isMine = item.senderId === auth.currentUser?.uid
+              const profile = participantProfiles[item.id]
+              const displayName = profile?.name || item.name
+              const photoURL = profile?.photoURL || item.senderPhotoURL || item.recipientPhotoURL
               return (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Open chat with ${item.name}`}
+                  accessibilityLabel={`Open chat with ${displayName}`}
                   onPress={() => router.push({
                     pathname: '/chat',
-                    params: { tutorId: item.id, tutorName: item.name },
+                    params: { tutorId: item.id, tutorName: displayName },
                   })}
                   style={({ pressed }) => [
                     styles.conversation,
@@ -148,12 +192,18 @@ export default function MessagesScreen() {
                   ]}
                 >
                   <View style={[styles.avatar, { backgroundColor: colors.primaryLight }]}>
-                    <Ionicons name="person-outline" size={22} color={colors.primary} />
+                    {photoURL ? (
+                      <Image source={{ uri: photoURL }} style={styles.avatarImage} />
+                    ) : (
+                      <Text style={[styles.avatarText, { color: colors.primary }]}>
+                        {initialsOf(displayName)}
+                      </Text>
+                    )}
                   </View>
                   <View style={styles.conversationContent}>
                     <View style={styles.conversationHeading}>
                       <Text numberOfLines={1} style={[styles.name, { color: colors.text }]}>
-                        {item.name}
+                        {displayName}
                       </Text>
                       <Text style={[styles.time, { color: colors.textMuted }]}>
                         {formatMessageTime(item.createdAt)}
@@ -195,7 +245,16 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     height: 48,
     justifyContent: 'center',
+    overflow: 'hidden',
     width: 48,
+  },
+  avatarImage: {
+    height: 48,
+    width: 48,
+  },
+  avatarText: {
+    fontSize: 15,
+    fontWeight: '800',
   },
   conversationContent: {
     flex: 1,

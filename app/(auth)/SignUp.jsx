@@ -1,4 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
+import * as DocumentPicker from 'expo-document-picker'
+import { File } from 'expo-file-system'
 import { router } from 'expo-router'
 import { createUserWithEmailAndPassword, sendEmailVerification, updateProfile } from 'firebase/auth'
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore'
@@ -25,6 +27,8 @@ import Header from '../components/header'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const OTHER = 'Other'
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'
+const MAX_CREDENTIAL_SIZE = 10 * 1024 * 1024
 
 const SUBJECTS = [
   'Mathematics',
@@ -84,7 +88,7 @@ function resolveChoice(choice, other) {
   return choice === OTHER ? other.trim() : choice
 }
 
-function validateForm(form, role, acceptedTerms) {
+function validateForm(form, role, acceptedTerms, tutorCredential) {
   const e = {}
   const email = form.email.trim()
 
@@ -101,6 +105,7 @@ function validateForm(form, role, acceptedTerms) {
   else if (form.confirmPassword !== form.password) e.confirmPassword = 'Passwords do not match.'
 
   if (role === 'tutor') {
+    if (!tutorCredential) e.credential = 'Upload a certificate, transcript, or current-semester result.'
     if (!form.subject) e.subject = 'Select your main subject.'
     else if (form.subject === OTHER && !form.subjectOther.trim()) {
       e.subjectOther = 'Tell us which subject you teach.'
@@ -155,6 +160,7 @@ export default function SignUp() {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const [tutorCredential, setTutorCredential] = useState(null)
   const [loading, setLoading] = useState(false)
   const [formError, setFormError] = useState('')
 
@@ -164,7 +170,7 @@ export default function SignUp() {
   const passwordRef = useRef(null)
   const confirmRef = useRef(null)
 
-  const errors = useMemo(() => validateForm(form, role, acceptedTerms), [form, role, acceptedTerms])
+  const errors = useMemo(() => validateForm(form, role, acceptedTerms, tutorCredential), [form, role, acceptedTerms, tutorCredential])
   const strength = useMemo(() => getPasswordStrength(form.password), [form.password])
 
   const isTutor = role === 'tutor'
@@ -179,6 +185,55 @@ export default function SignUp() {
     setTouched((current) => (current[field] ? current : { ...current, [field]: true }))
   }
 
+  async function pickTutorCredential() {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      })
+      if (result.canceled || !result.assets?.[0]) return
+      const file = result.assets[0]
+      if (file.size && file.size > MAX_CREDENTIAL_SIZE) {
+        setFormError('Use a certificate or result smaller than 10 MB.')
+        setTouched((current) => ({ ...current, credential: true }))
+        return
+      }
+      setTutorCredential(file)
+      setTouched((current) => ({ ...current, credential: true }))
+      setFormError('')
+    } catch (error) {
+      console.error('Unable to select tutor credential:', error)
+      setFormError("We couldn't open your files. Please try again.")
+    }
+  }
+
+  async function uploadTutorCredential(user) {
+    if (!tutorCredential?.uri || !user) throw new Error('Credential file is missing.')
+    const filename = tutorCredential.name || `tutor-credential-${Date.now()}`
+    const formData = new FormData()
+    formData.append('file', new File(tutorCredential.uri), filename)
+    const idToken = await user.getIdToken()
+    const response = await fetch(`${API_URL}/api/upload-media?folder=klaso%2Fcredentials`, {
+      method: 'POST', headers: { Authorization: `Bearer ${idToken}` }, body: formData,
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(data.error || 'Credential upload failed.')
+    return { key: data.key, name: filename, mimeType: tutorCredential.mimeType || '', size: tutorCredential.size || 0, uploadedAt: serverTimestamp() }
+  }
+
+  async function removeTutorCredential(key, user) {
+    if (!key || !user) return
+    try {
+      const idToken = await user.getIdToken()
+      await fetch(`${API_URL}/api/delete-media`, {
+        method: 'DELETE', headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ key }),
+      })
+    } catch (error) {
+      console.error('Unable to remove unfinished credential upload:', error)
+    }
+  }
+
   async function handleSubmit() {
     if (loading) return
     setSubmitAttempted(true)
@@ -191,6 +246,8 @@ export default function SignUp() {
     setLoading(true)
     setFormError('')
     let credential = null
+    let uploadedCredentialKey = ''
+    let profileCreated = false
 
     try {
       const email = form.email.trim().toLowerCase()
@@ -220,10 +277,13 @@ export default function SignUp() {
       }
 
       if (isTutor) {
+        const credentialDocument = await uploadTutorCredential(credential.user)
+        uploadedCredentialKey = credentialDocument.key
         userData.subject = resolveChoice(form.subject, form.subjectOther)
         userData.qualification = form.qualification.trim()
         userData.hourlyRate = Number(form.hourlyRate)
         userData.bio = form.bio.trim()
+        userData.credential = credentialDocument
         userData.approved = isEmailAdmin // tutors need admin review unless the account is an admin
         userData.reviewsCount = 0
       } else {
@@ -234,9 +294,8 @@ export default function SignUp() {
 
       try {
         await setDoc(doc(db, 'users', credential.user.uid), userData)
+        profileCreated = true
       } catch (writeError) {
-        // Avoid leaving an auth account without a profile document.
-        await credential.user.delete().catch(() => {})
         throw writeError
       }
 
@@ -257,7 +316,11 @@ export default function SignUp() {
       })
     } catch (error) {
       console.log('Sign up error:', error)
-      setFormError(mapAuthError(error))
+      await removeTutorCredential(uploadedCredentialKey, credential?.user)
+      if (credential?.user && !profileCreated) {
+        await credential.user.delete().catch(() => {})
+      }
+      setFormError(error?.code ? mapAuthError(error) : error?.message || mapAuthError(error))
     } finally {
       setLoading(false)
     }
@@ -398,6 +461,25 @@ export default function SignUp() {
                 error={showError('qualification')}
                 leftIcon="ribbon-outline"
               />
+
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: colors.text }]}>Proof of qualification</Text>
+                <Text style={[styles.credentialHelp, { color: colors.textMuted }]}>Upload a certificate, transcript, or current-semester result. Only administrators can view it while reviewing your tutor application.</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Upload proof of qualification"
+                  onPress={pickTutorCredential}
+                  style={[styles.credentialPicker, { backgroundColor: colors.inputBg, borderColor: showError('credential') ? colors.danger : colors.border }]}
+                >
+                  <Ionicons name={tutorCredential ? 'document-text' : 'cloud-upload-outline'} size={20} color={tutorCredential ? colors.primary : colors.textMuted} />
+                  <View style={styles.flex}>
+                    <Text numberOfLines={1} style={[styles.credentialTitle, { color: colors.text }]}>{tutorCredential?.name || 'Choose credential file'}</Text>
+                    <Text style={[styles.credentialSub, { color: colors.textMuted }]}>{tutorCredential ? 'Ready to submit' : 'PDF, JPG, PNG, or WEBP — max 10 MB'}</Text>
+                  </View>
+                  {tutorCredential ? <Ionicons name="checkmark-circle" size={20} color={colors.primary} /> : null}
+                </Pressable>
+                {!!showError('credential') && <Text style={[styles.errorText, { color: colors.danger }]}>{errors.credential}</Text>}
+              </View>
 
               <Field
                 ref={rateRef}
@@ -901,6 +983,10 @@ const styles = StyleSheet.create({
   helperRow: { alignItems: 'flex-start', flexDirection: 'row', gap: 8 },
   errorText: { fontSize: 12, lineHeight: 16 },
   counter: { fontSize: 12, lineHeight: 16 },
+  credentialHelp: { fontSize: 12, lineHeight: 17, marginTop: -2 },
+  credentialPicker: { alignItems: 'center', borderRadius: 12, borderStyle: 'dashed', borderWidth: 1, flexDirection: 'row', gap: 10, minHeight: 66, paddingHorizontal: 14, paddingVertical: 10 },
+  credentialTitle: { fontSize: 14, fontWeight: '600' },
+  credentialSub: { fontSize: 12, marginTop: 2 },
 
   // Password strength
   strengthRow: { alignItems: 'center', flexDirection: 'row', gap: 10, marginTop: -6 },

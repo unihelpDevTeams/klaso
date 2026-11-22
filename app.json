@@ -4,7 +4,7 @@
     "slug": "klaso",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/logo.png",
+    "icon": "./assets/images/favicon.png",
     "scheme": "klaso",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -13,8 +13,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/icon.png"
+        "backgroundColor": "#EFF6FF",
+        "foregroundImage": "./assets/images/favicon.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -29,13 +29,13 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/logo.png",
+          "image": "./assets/images/favicon.png",
           "imageWidth": 240,
           "resizeMode": "contain",
-          "backgroundColor": "#F8FAF9",
+          "backgroundColor": "#F8FAFF",
           "dark": {
-            "image": "./assets/images/logo.png",
-            "backgroundColor": "#0B110D"
+            "image": "./assets/images/favicon.png",
+            "backgroundColor": "#0B1020"
           }
         }
       ],

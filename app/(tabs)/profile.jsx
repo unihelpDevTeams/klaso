@@ -96,7 +96,9 @@ export default function Profile() {
   const isRealAdmin = isConfiguredAdmin
   const isTutor = userProfile?.role === 'tutor'
   const isApproved = userProfile?.approved === true || isRealAdmin
-  const canCreateLessons = isRealAdmin || (isTutor && userProfile?.approved === true)
+  // Creator Studio is a tutor workspace. Administrators who are not tutors
+  // should manage the platform from the admin console instead.
+  const canCreateLessons = isTutor && userProfile?.approved === true
 
   const refreshAdminAccess = async () => {
     const user = auth.currentUser
@@ -230,7 +232,7 @@ export default function Profile() {
                 <Ionicons
                   name={isRealAdmin ? 'shield' : isTutor ? 'easel' : 'school'}
                   size={12}
-                  color={isRealAdmin ? '#7C3AED' : isTutor ? '#15803D' : '#2563EB'}
+                  color={isRealAdmin ? '#7C3AED' : isTutor ? '#1D4ED8' : '#2563EB'}
                 />
                 <Text
                   style={[
@@ -483,7 +485,7 @@ export default function Profile() {
                     themePreference === 'light'
                       ? colors.primary
                       : isDark
-                      ? '#1C2920'
+                      ? '#1E293B'
                       : '#F3F4F6',
                   borderColor:
                     themePreference === 'light' ? colors.primary : colors.border,
@@ -517,7 +519,7 @@ export default function Profile() {
                     themePreference === 'dark'
                       ? colors.primary
                       : isDark
-                      ? '#1C2920'
+                      ? '#1E293B'
                       : '#F3F4F6',
                   borderColor:
                     themePreference === 'dark' ? colors.primary : colors.border,
@@ -551,7 +553,7 @@ export default function Profile() {
                     themePreference === 'system'
                       ? colors.primary
                       : isDark
-                      ? '#1C2920'
+                      ? '#1E293B'
                       : '#F3F4F6',
                   borderColor:
                     themePreference === 'system' ? colors.primary : colors.border,
@@ -634,7 +636,7 @@ export default function Profile() {
             <View
               style={[
                 styles.menuIconWrap,
-                { backgroundColor: isDark ? '#1C2920' : '#F5FAF5' },
+                { backgroundColor: isDark ? '#1E293B' : '#F5F7FF' },
               ]}
             >
               <Ionicons name="person-circle-outline" size={20} color={colors.primary} />
@@ -645,6 +647,29 @@ export default function Profile() {
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </Pressable>
 
+          {!isTutor && !isRealAdmin && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Become a tutor"
+              style={[styles.menuRow, { borderBottomColor: colors.borderSubtle }]}
+              onPress={() => router.push('/become-tutor')}
+            >
+              <View
+                style={[
+                  styles.menuIconWrap,
+                  { backgroundColor: isDark ? '#1E293B' : '#F5F7FF' },
+                ]}
+              >
+                <Ionicons name="easel-outline" size={20} color={colors.primary} />
+              </View>
+              <View style={styles.flex}>
+                <Text style={[styles.menuLabel, { color: colors.text }]}>Become a tutor</Text>
+                <Text style={[styles.menuDescription, { color: colors.textMuted }]}>Apply to teach and publish tutorials.</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </Pressable>
+          )}
+
           {canCreateLessons && (
             <Pressable
               style={[styles.menuRow, { borderBottomColor: colors.borderSubtle }]}
@@ -653,7 +678,7 @@ export default function Profile() {
               <View
                 style={[
                   styles.menuIconWrap,
-                  { backgroundColor: isDark ? '#1C2920' : '#F5FAF5' },
+                  { backgroundColor: isDark ? '#1E293B' : '#F5F7FF' },
                 ]}
               >
                 <Ionicons name="cloud-upload-outline" size={20} color={colors.primary} />
@@ -672,7 +697,7 @@ export default function Profile() {
             <View
               style={[
                 styles.menuIconWrap,
-                { backgroundColor: isDark ? '#1C2920' : '#F5FAF5' },
+                { backgroundColor: isDark ? '#1E293B' : '#F5F7FF' },
               ]}
             >
               <Ionicons name="bookmark-outline" size={20} color={colors.primary} />
@@ -690,7 +715,7 @@ export default function Profile() {
             <View
               style={[
                 styles.menuIconWrap,
-                { backgroundColor: isDark ? '#1C2920' : '#F5FAF5' },
+                { backgroundColor: isDark ? '#1E293B' : '#F5F7FF' },
               ]}
             >
               <Ionicons name="notifications-outline" size={20} color={colors.primary} />
@@ -713,7 +738,7 @@ export default function Profile() {
             <View
               style={[
                 styles.menuIconWrap,
-                { backgroundColor: isDark ? '#1C2920' : '#F5FAF5' },
+                { backgroundColor: isDark ? '#1E293B' : '#F5F7FF' },
               ]}
             >
               <Ionicons name="help-circle-outline" size={20} color={colors.primary} />
@@ -826,12 +851,12 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   roleBadgeStudent: { backgroundColor: '#EFF6FF' },
-  roleBadgeTutor: { backgroundColor: '#F0FDF4' },
+  roleBadgeTutor: { backgroundColor: '#EFF6FF' },
   roleBadgeAdmin: { backgroundColor: '#F5F3FF' },
 
   roleBadgeText: { fontSize: 10, fontWeight: '800' },
   roleBadgeTextStudent: { color: '#2563EB' },
-  roleBadgeTextTutor: { color: '#15803D' },
+  roleBadgeTextTutor: { color: '#1D4ED8' },
   roleBadgeTextAdmin: { color: '#7C3AED' },
 
   pendingBadge: {
@@ -958,7 +983,7 @@ const styles = StyleSheet.create({
   },
   tutorApplicationCopy: { flex: 1 },
   tutorApplicationTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
-  tutorApplicationSubtitle: { color: '#DDEBE1', fontSize: 12, lineHeight: 17, marginTop: 3 },
+  tutorApplicationSubtitle: { color: '#DBEAFE', fontSize: 12, lineHeight: 17, marginTop: 3 },
 
   adminSection: {
     borderRadius: 16,
@@ -1059,6 +1084,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
+  menuDescription: { fontSize: 12, marginTop: 2 },
 
   logoutButton: {
     alignItems: 'center',

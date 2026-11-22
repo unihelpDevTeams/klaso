@@ -25,6 +25,7 @@ import {
   Image,
   Pressable,
   RefreshControl,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -131,7 +132,7 @@ const Skeleton = memo(function Skeleton({ style, color }) {
 })
 
 const CourseSkeleton = memo(function CourseSkeleton({ colors, isDark }) {
-  const tone = isDark ? '#233228' : '#E5E7EB'
+  const tone = isDark ? '#253353' : '#E5E7EB'
   return (
     <View style={[styles.courseCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
       <Skeleton color={tone} style={{ height: 150, width: '100%' }} />
@@ -172,7 +173,7 @@ const CourseCard = memo(function CourseCard({ course, colors, isDark, onPress })
           <View
             style={[
               styles.courseImgFallback,
-              { backgroundColor: isDark ? '#1C2920' : '#E8F5E9' },
+              { backgroundColor: isDark ? '#1E293B' : '#EFF6FF' },
             ]}
           >
             <Ionicons name="book-outline" size={38} color={colors.primary} />
@@ -205,8 +206,8 @@ const CourseCard = memo(function CourseCard({ course, colors, isDark, onPress })
             )}
           </View>
           {course.subject ? (
-            <View style={[styles.subjectBadge, { backgroundColor: isDark ? '#14331C' : '#DCFCE7' }]}>
-              <Text style={[styles.subjectBadgeText, { color: isDark ? '#4ADE80' : '#15803D' }]}>
+            <View style={[styles.subjectBadge, { backgroundColor: isDark ? '#172554' : '#DBEAFE' }]}>
+              <Text style={[styles.subjectBadgeText, { color: isDark ? '#60A5FA' : '#1D4ED8' }]}>
                 {course.subject}
               </Text>
             </View>
@@ -231,7 +232,7 @@ const CourseCard = memo(function CourseCard({ course, colors, isDark, onPress })
               <View
                 style={[
                   styles.tutorAvatarFallback,
-                  { backgroundColor: isDark ? '#233228' : '#E5E7EB' },
+                  { backgroundColor: isDark ? '#253353' : '#E5E7EB' },
                 ]}
               >
                 <Text style={[styles.tutorInitial, { color: isDark ? '#E5E7EB' : '#374151' }]}>
@@ -335,7 +336,9 @@ export default function Home() {
         constraints.push(limit(PAGE_SIZE))
 
         const snap = await getDocs(fsQuery(collection(db, 'courses'), ...constraints))
-        const page = docsToList(snap)
+        // Retired tutorials remain in Firestore so existing purchasers can
+        // keep lifetime access, but must not appear in public discovery.
+        const page = docsToList(snap).filter((course) => course.lifecycleStatus !== 'retired' && course.moderationStatus !== 'restricted')
         const items = more ? [...cached.items, ...page] : page
 
         cacheRef.current[category] = {
@@ -540,8 +543,8 @@ export default function Home() {
 
   const openCourse = useCallback((course) => {
     router.push({
-      pathname: '/course-details',
-      params: { id: course.id, title: course.title },
+      pathname: '/screens/lesson',
+      params: { courseId: course.id, title: course.title },
     })
   }, [])
 
@@ -554,28 +557,36 @@ export default function Home() {
     <View>
       {!showSearch && (
         <>
-          {/* Hero */}
-          <View style={[styles.heroCard, { backgroundColor: colors.primaryDark }]}>
-            <View style={styles.heroTextCol}>
-              <Text style={styles.heroBadge}>
-                {getGreeting()}{firstName ? `, ${firstName}` : ''}
-              </Text>
-              <Text style={styles.heroTitle}>Master your exams, unlock your future.</Text>
-              <Text style={styles.heroSubtitle}>
-                Expert-led lessons for WAEC, JAMB and university success.
-              </Text>
+            <View style={styles.quickActions}>
               <Pressable
                 accessibilityRole="button"
-                style={[styles.browseButton, { backgroundColor: colors.surface }]}
-                onPress={() => router.push('/(tabs)/tutors')}
+                onPress={() => router.push('/(tabs)/purchases')}
+                style={[styles.quickActionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
               >
-                <Text style={[styles.browseButtonText, { color: colors.primary }]}>
-                  Find a verified tutor
-                </Text>
-                <Ionicons name="arrow-forward" size={15} color={colors.primary} />
+                <View style={[styles.quickActionIcon, { backgroundColor: colors.primaryLight }]}>
+                  <Ionicons name="play-circle-outline" size={20} color={colors.primary} />
+                </View>
+                <View style={styles.quickActionCopy}>
+                  <Text style={[styles.quickActionTitle, { color: colors.text }]}>My learning</Text>
+                  <Text style={[styles.quickActionSub, { color: colors.textMuted }]}>Pick up where you left off</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push('/(tabs)/tutors')}
+                style={[styles.quickActionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+              >
+                <View style={[styles.quickActionIcon, { backgroundColor: isDark ? '#1E293B' : '#EFF6FF' }]}>
+                  <Ionicons name="people-outline" size={20} color={colors.primary} />
+                </View>
+                <View style={styles.quickActionCopy}>
+                  <Text style={[styles.quickActionTitle, { color: colors.text }]}>Find a tutor</Text>
+                  <Text style={[styles.quickActionSub, { color: colors.textMuted }]}>Get one-on-one support</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
               </Pressable>
             </View>
-          </View>
           {/* Continue learning */}
           {activeCourse ? (
             <>
@@ -623,7 +634,7 @@ export default function Home() {
                     </Text>
                   </View>
                   <View
-                    style={[styles.progressBarTrack, { backgroundColor: isDark ? '#233228' : '#E5E7EB' }]}
+                    style={[styles.progressBarTrack, { backgroundColor: isDark ? '#253353' : '#E5E7EB' }]}
                   >
                     <View
                       style={[
@@ -642,7 +653,7 @@ export default function Home() {
       {/* Section heading */}
       <View style={styles.sectionHeaderRow}>
         <Text style={[styles.sectionTitle, { color: colors.text }]}>
-          {showSearch ? 'Search results' : 'Explore courses'}
+          {showSearch ? 'Search results' : 'Explore tutorials'}
         </Text>
         <Text style={[styles.countBadgeText, { color: colors.textMuted }]}>
           {visibleCourses.length} {visibleCourses.length === 1 ? 'course' : 'courses'}
@@ -650,17 +661,30 @@ export default function Home() {
         </Text>
       </View>
 
-      {/* Category chips */}
-      <FlatList
-        data={categories}
-        horizontal
-        keyExtractor={(item) => item.id}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chipsRow}
-        renderItem={({ item }) => {
+      {/* Discovery filters */}
+      <View style={[styles.catalogControls, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+        <View style={styles.filterHeading}>
+          <Text style={[styles.filterLabel, { color: colors.text }]}>Browse by subject</Text>
+          {selectedCategory !== 'All' && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                selectedCategoryRef.current = 'All'
+                setSelectedCategory('All')
+                loadCourses('All')
+              }}
+              hitSlop={8}
+            >
+              <Text style={[styles.clearFilterText, { color: colors.primary }]}>Clear</Text>
+            </Pressable>
+          )}
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
+          {categories.map((item) => {
           const selected = selectedCategory === item.label
           return (
             <Pressable
+              key={item.id}
               accessibilityRole="button"
               accessibilityState={{ selected }}
               onPress={() => {
@@ -691,31 +715,44 @@ export default function Home() {
                 ]}
               >
                 {item.label}
-                {item.count ? `  ${item.count}` : ''}
               </Text>
+              {item.count ? (
+                <View style={[styles.chipCount, { backgroundColor: selected ? 'rgba(255,255,255,0.2)' : colors.borderSubtle }]}>
+                  <Text style={[styles.chipCountText, { color: selected ? '#FFFFFF' : colors.textMuted }]}>{item.count}</Text>
+                </View>
+              ) : null}
             </Pressable>
           )
-        }}
-      />
+          })}
+        </ScrollView>
 
-      {/* Sort */}
-      <FlatList
-        data={SORTS}
-        horizontal
-        keyExtractor={(item) => item.id}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.sortRow}
-        renderItem={({ item }) => {
+        <View style={styles.filterHeading}>
+          <Text style={[styles.filterLabel, { color: colors.text }]}>Sort tutorials</Text>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortRow}>
+          {SORTS.map((item) => {
           const selected = sortBy === item.id
           return (
-            <Pressable onPress={() => setSortBy(item.id)} hitSlop={6}>
+            <Pressable
+              key={item.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => setSortBy(item.id)}
+              style={[
+                styles.sortChip,
+                {
+                  backgroundColor: selected ? colors.primaryLight : colors.card,
+                  borderColor: selected ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              {selected && <Ionicons name="checkmark" size={14} color={colors.primary} />}
               <Text
                 style={[
                   styles.sortText,
                   {
                     color: selected ? colors.primary : colors.textMuted,
                     fontWeight: selected ? '800' : '500',
-                    borderBottomColor: selected ? colors.primary : 'transparent',
                   },
                 ]}
               >
@@ -723,8 +760,9 @@ export default function Home() {
               </Text>
             </Pressable>
           )
-        }}
-      />
+          })}
+        </ScrollView>
+      </View>
 
       {error ? (
         <View
@@ -752,7 +790,7 @@ export default function Home() {
   ) : error ? null : (
     <View style={styles.coursesPad}>
       <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={[styles.emptyIconCircle, { backgroundColor: isDark ? '#182E20' : '#DCFCE7' }]}>
+        <View style={[styles.emptyIconCircle, { backgroundColor: isDark ? '#172554' : '#DBEAFE' }]}>
           <Ionicons name="search-outline" size={32} color={colors.primary} />
         </View>
         <Text style={[styles.emptyTitle, { color: colors.text }]}>
@@ -1085,9 +1123,9 @@ const styles = StyleSheet.create({
     marginTop: 16,
     padding: 20,
   },
-  tutorWelcomeEyebrow: { color: '#BBF7D0', fontSize: 13, fontWeight: '700' },
+  tutorWelcomeEyebrow: { color: '#BFDBFE', fontSize: 13, fontWeight: '700' },
   tutorWelcomeTitle: { color: '#FFFFFF', fontSize: 21, fontWeight: '800', marginTop: 5 },
-  tutorWelcomeSubtitle: { color: '#DCFCE7', fontSize: 12, lineHeight: 18, marginTop: 6 },
+  tutorWelcomeSubtitle: { color: '#DBEAFE', fontSize: 12, lineHeight: 18, marginTop: 6 },
   tutorWelcomeIcon: {
     alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.16)',
@@ -1185,44 +1223,12 @@ const styles = StyleSheet.create({
   tutorEmptyIcon: { alignItems: 'center', borderRadius: 24, height: 48, justifyContent: 'center', width: 48 },
   tutorEmptyTitle: { fontSize: 16, fontWeight: '800', marginTop: 14, textAlign: 'center' },
   tutorEmptyMessage: { fontSize: 13, lineHeight: 19, marginVertical: 8, maxWidth: 280, textAlign: 'center' },
-
-  heroCard: {
-    borderRadius: 22,
-    marginHorizontal: 16,
-    marginTop: 14,
-    padding: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    elevation: 3,
-    shadowColor: '#14351D',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-  },
-  heroTextCol: { flex: 1, paddingRight: 10 },
-  heroBadge: { color: '#BBF7D0', fontSize: 13, fontWeight: '700', marginBottom: 6 },
-  heroTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '800', lineHeight: 27 },
-  heroSubtitle: { color: '#DCFCE7', fontSize: 12, marginTop: 6, lineHeight: 17 },
-  browseButton: {
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    alignSelf: 'flex-start',
-    marginTop: 14,
-  },
-  browseButtonText: { fontSize: 13, fontWeight: '800' },
-  heroIconCircle: {
-    width: 74,
-    height: 74,
-    borderRadius: 37,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  quickActions: { gap: 10, marginHorizontal: 16, marginTop: 12 },
+  quickActionCard: { alignItems: 'center', borderRadius: 15, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', minHeight: 62, paddingHorizontal: 12 },
+  quickActionIcon: { alignItems: 'center', borderRadius: 11, height: 38, justifyContent: 'center', marginRight: 10, width: 38 },
+  quickActionCopy: { flex: 1 },
+  quickActionTitle: { fontSize: 13, fontWeight: '800' },
+  quickActionSub: { fontSize: 11, marginTop: 2 },
   sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1259,20 +1265,28 @@ const styles = StyleSheet.create({
   progressBarTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
   progressBarFill: { height: '100%', borderRadius: 3 },
 
-  chipsRow: { gap: 8, paddingHorizontal: 16, paddingBottom: 6 },
+  catalogControls: { borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: 4, paddingBottom: 12, paddingTop: 8 },
+  filterHeading: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 8, marginBottom: 7 },
+  filterLabel: { fontSize: 12, fontWeight: '800', letterSpacing: 0.2 },
+  clearFilterText: { fontSize: 12, fontWeight: '800' },
+  chipsRow: { gap: 8, paddingHorizontal: 16, paddingRight: 28 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     borderWidth: 1,
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    borderRadius: 999,
+    minHeight: 38,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
   },
-  chipText: { fontSize: 13 },
+  chipText: { fontSize: 13, maxWidth: 140 },
+  chipCount: { alignItems: 'center', borderRadius: 10, justifyContent: 'center', minWidth: 20, paddingHorizontal: 5, paddingVertical: 1 },
+  chipCountText: { fontSize: 10, fontWeight: '800' },
 
-  sortRow: { gap: 18, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 14 },
-  sortText: { fontSize: 12, paddingBottom: 3, borderBottomWidth: 2 },
+  sortRow: { gap: 8, paddingHorizontal: 16, paddingRight: 28 },
+  sortChip: { alignItems: 'center', borderRadius: 10, borderWidth: 1, flexDirection: 'row', gap: 5, minHeight: 34, paddingHorizontal: 11, paddingVertical: 7 },
+  sortText: { fontSize: 12 },
 
   errorBanner: {
     flexDirection: 'row',
@@ -1288,7 +1302,7 @@ const styles = StyleSheet.create({
   retryText: { color: '#DC2626', fontSize: 13, fontWeight: '800' },
 
   courseCard: { borderRadius: 18, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
-  courseThumb: { height: 150, width: '100%', position: 'relative', backgroundColor: '#0F1A13' },
+  courseThumb: { height: 150, width: '100%', position: 'relative', backgroundColor: '#0F172A' },
   courseImg: { width: '100%', height: '100%' },
   courseImgFallback: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
   priceTag: {

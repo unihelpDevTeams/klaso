@@ -186,7 +186,7 @@ export default function EditProfileScreen() {
           onPress={() => router.back()}
           style={[
             styles.backButton,
-            { backgroundColor: isDark ? '#1C2920' : '#F5FAF5' },
+            { backgroundColor: isDark ? '#1E293B' : '#F5F7FF' },
           ]}
           hitSlop={8}
         >
@@ -201,7 +201,7 @@ export default function EditProfileScreen() {
           style={[
             styles.avatarWrap,
             {
-              backgroundColor: isDark ? '#1C2920' : '#FFFFFF',
+              backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
               borderColor: colors.border,
             },
           ]}
@@ -213,7 +213,7 @@ export default function EditProfileScreen() {
             <View
               style={[
                 styles.avatarFallback,
-                { backgroundColor: isDark ? '#14331C' : '#DCFCE7' },
+                { backgroundColor: isDark ? '#172554' : '#DBEAFE' },
               ]}
             >
               <Ionicons name="camera-outline" size={32} color={colors.primary} />
@@ -363,5 +363,5 @@ const styles = StyleSheet.create({
   },
   primaryText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
   errorText: { color: '#DC2626', fontSize: 13, marginTop: 12 },
-  successText: { color: '#15803D', fontSize: 13, fontWeight: '700', marginTop: 12 },
+  successText: { color: '#1D4ED8', fontSize: 13, fontWeight: '700', marginTop: 12 },
 })

@@ -234,7 +234,7 @@ export default function TutorsScreen() {
               <View
                 style={[
                   styles.emptyIconCircle,
-                  { backgroundColor: isDark ? '#14331C' : '#DCFCE7' },
+                  { backgroundColor: isDark ? '#172554' : '#DBEAFE' },
                 ]}
               >
                 <Ionicons name="school-outline" size={36} color={colors.primary} />
@@ -313,13 +313,13 @@ export default function TutorsScreen() {
                 {item.hourlyRate !== null ? <View
                   style={[
                     styles.priceBadge,
-                    { backgroundColor: isDark ? '#14331C' : '#DCFCE7' },
+                    { backgroundColor: isDark ? '#172554' : '#DBEAFE' },
                   ]}
                 >
                   <Text
                     style={[
                       styles.priceAmount,
-                      { color: isDark ? '#4ADE80' : '#15803D' },
+                      { color: isDark ? '#60A5FA' : '#1D4ED8' },
                     ]}
                   >
                     ₦{item.hourlyRate.toLocaleString()}
@@ -327,7 +327,7 @@ export default function TutorsScreen() {
                   <Text
                     style={[
                       styles.priceUnit,
-                      { color: isDark ? '#86EFAC' : '#166534' },
+                      { color: isDark ? '#93C5FD' : '#1E40AF' },
                     ]}
                   >
                     / hr
@@ -351,7 +351,7 @@ export default function TutorsScreen() {
                     style={[
                       styles.tagChip,
                       {
-                        backgroundColor: isDark ? '#1C2920' : '#F3F4F6',
+                        backgroundColor: isDark ? '#1E293B' : '#F3F4F6',
                         borderColor: colors.border,
                       },
                     ]}
@@ -372,7 +372,7 @@ export default function TutorsScreen() {
               <View
                 style={[
                   styles.cardActions,
-                  { borderColor: isDark ? '#233228' : '#F3F4F6' },
+                  { borderColor: isDark ? '#253353' : '#F3F4F6' },
                 ]}
               >
                 <Pressable
@@ -443,7 +443,7 @@ export default function TutorsScreen() {
                     style={[
                       styles.profileStatsRow,
                       {
-                        backgroundColor: isDark ? colors.card : '#F7FAF7',
+                        backgroundColor: isDark ? colors.card : '#F8FAFC',
                         borderColor: colors.border,
                       },
                     ]}
@@ -500,7 +500,7 @@ export default function TutorsScreen() {
                   style={[
                     styles.educationCard,
                     {
-                      backgroundColor: isDark ? colors.card : '#F5FAF5',
+                      backgroundColor: isDark ? colors.card : '#F5F7FF',
                       borderColor: colors.border,
                     },
                   ]}
@@ -615,7 +615,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#0F1A13',
+    backgroundColor: '#0F172A',
   },
   avatarFallback: {
     alignItems: 'center',

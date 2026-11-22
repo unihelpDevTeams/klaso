@@ -28,7 +28,7 @@ import { createPublicTutorProfile } from '../services/tutorProfileService'
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'
 const OTHER = 'Other'
-const SUCCESS = '#15803D'
+const SUCCESS = '#1D4ED8'
 
 const SUBJECTS = [
   'Mathematics',

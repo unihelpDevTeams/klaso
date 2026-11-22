@@ -34,6 +34,7 @@ export async function deleteTutorTutorial(courseId) {
     }
 
     return {
+      retired: data.retired === true,
       deletedMediaCount: Number(data.deletedMediaCount) || 0,
       deletedLessonCount: Number(data.deletedLessonCount) || 0,
     }

@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
+import * as WebBrowser from 'expo-web-browser'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { VideoView, useVideoPlayer } from 'expo-video'
 import {
@@ -18,6 +19,7 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -32,12 +34,13 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { auth, db } from '../../firebase/config'
 import { useTheme } from '../../context/ThemeContext'
 import { useAppDialog } from '../../context/AppDialogContext'
-import { checkTutorialPurchase } from '../../services/paymentService'
+import { checkTutorialPurchase, initializePayment } from '../../services/paymentService'
 
 const PREVIEW_SECONDS = 30
 const REVIEWS_COLLAPSED = 5
 const STAR = '#F59E0B'
-const SUCCESS = '#15803D'
+const SUCCESS = '#1D4ED8'
+const REPORT_REASONS = ['Inappropriate content', 'Copyright concern', 'Misleading information', 'Harassment or hate', 'Other']
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -104,6 +107,12 @@ export default function LessonDetailScreen() {
   const [isPlaying, setIsPlaying] = useState(false)
   const [previewLocked, setPreviewLocked] = useState(false)
   const [previewTime, setPreviewTime] = useState(0)
+  const [purchasePromptVisible, setPurchasePromptVisible] = useState(false)
+  const [processingPayment, setProcessingPayment] = useState(false)
+  const [reportVisible, setReportVisible] = useState(false)
+  const [reportReason, setReportReason] = useState(REPORT_REASONS[0])
+  const [reportDetails, setReportDetails] = useState('')
+  const [submittingReport, setSubmittingReport] = useState(false)
 
   const [purchaseStatus, setPurchaseStatus] = useState({ checking: true, hasAccess: false })
   const [enrollment, setEnrollment] = useState(null)
@@ -118,8 +127,7 @@ export default function LessonDetailScreen() {
   const [showAllReviews, setShowAllReviews] = useState(false)
 
   const previewLockHandled = useRef(false)
-  const previewConsumedSeconds = useRef(0)
-  const lastVideoTime = useRef(0)
+  const previewClampInProgress = useRef(false)
   const autoPlay = useRef(false)
   const reviewPrefilled = useRef(false)
 
@@ -128,7 +136,10 @@ export default function LessonDetailScreen() {
     player.timeUpdateEventInterval = 0.1
   })
 
-  const hasFullAccess = purchaseStatus.hasAccess
+  // A zero-priced tutorial is intentionally public. Paid tutorials still require a
+  // server-verified purchase; this client check only controls the player UX.
+  const isFreeTutorial = Number(course?.price) === 0
+  const hasFullAccess = isFreeTutorial || purchaseStatus.hasAccess
 
   /* ---------------------------- course ---------------------------- */
 
@@ -303,21 +314,26 @@ export default function LessonDetailScreen() {
 
     const subscription = videoPlayer.addListener('timeUpdate', ({ currentTime }) => {
       const time = Number.isFinite(Number(currentTime)) ? Number(currentTime) : 0
-      const elapsed = Math.max(0, time - lastVideoTime.current)
-      const remaining = Math.max(0, PREVIEW_SECONDS - previewConsumedSeconds.current)
-      previewConsumedSeconds.current = Math.min(
-        PREVIEW_SECONDS,
-        previewConsumedSeconds.current + elapsed
-      )
-      lastVideoTime.current = time
-      setPreviewTime(Math.floor(previewConsumedSeconds.current))
+      const clampedTime = Math.min(time, PREVIEW_SECONDS)
+      setPreviewTime(Math.floor(clampedTime))
 
-      if (previewConsumedSeconds.current >= PREVIEW_SECONDS && !previewLockHandled.current) {
+      // Native controls can request a seek beyond the preview. Clamp every
+      // such request back to the boundary before playback can continue.
+      if (time > PREVIEW_SECONDS + 0.05 && !previewClampInProgress.current) {
+        previewClampInProgress.current = true
+        try {
+          videoPlayer.seekBy(PREVIEW_SECONDS - time)
+        } finally {
+          previewClampInProgress.current = false
+        }
+      }
+
+      if (time >= PREVIEW_SECONDS && !previewLockHandled.current) {
         previewLockHandled.current = true
-        const overshoot = Math.max(0, elapsed - remaining)
-        if (overshoot > 0) videoPlayer.seekBy(-overshoot)
+        videoPlayer.seekBy(PREVIEW_SECONDS - time)
         videoPlayer.pause()
         setPreviewLocked(true)
+        setPurchasePromptVisible(true)
       }
     })
     return () => subscription.remove()
@@ -325,7 +341,7 @@ export default function LessonDetailScreen() {
 
   useEffect(() => {
     previewLockHandled.current = false
-    lastVideoTime.current = 0
+    previewClampInProgress.current = false
     if (!videoSource) return
     videoPlayer.replace(videoSource)
     if (autoPlay.current) {
@@ -358,18 +374,58 @@ export default function LessonDetailScreen() {
       return
     }
     autoPlay.current = !purchaseStatus.checking
-    lastVideoTime.current = 0
+    previewLockHandled.current = false
+    previewClampInProgress.current = false
+    setPreviewLocked(false)
+    setPreviewTime(0)
+    setPurchasePromptVisible(false)
     setShowVideo(true)
     setActiveKey(lesson.key)
   }
 
-  function openPurchase() {
+  function replayPreview() {
+    if (hasFullAccess || !videoSource) return
+    previewLockHandled.current = false
+    previewClampInProgress.current = false
+    videoPlayer.seekBy(-Math.max(0, Number(videoPlayer.currentTime) || 0))
+    setPreviewTime(0)
+    setPreviewLocked(false)
+    setPurchasePromptVisible(false)
+    setShowVideo(true)
+    videoPlayer.play()
+  }
+
+  async function openPurchase() {
+    if (!course || processingPayment || isFreeTutorial) return
+
     try {
       videoPlayer.pause()
     } catch {
       // ignore
     }
-    router.push({ pathname: '/course-details', params: { id: course.id } })
+
+    if (!auth.currentUser) {
+      showAlert('Sign in to continue', 'Sign in to purchase this tutorial.')
+      return
+    }
+
+    setProcessingPayment(true)
+    try {
+      const result = await initializePayment(course.id)
+      if (!result.checkoutUrl) throw new Error('Checkout link is unavailable.')
+
+      await WebBrowser.openBrowserAsync(result.checkoutUrl, {
+        showInRecents: true,
+        controlsColor: colors.primary,
+        toolbarColor: '#0B1020',
+      })
+      await refreshAccess()
+    } catch (error) {
+      console.error('Unable to start tutorial checkout:', error)
+      showAlert('Couldn\'t open checkout', error.message || 'Please try again in a moment.')
+    } finally {
+      setProcessingPayment(false)
+    }
   }
 
   async function handleShare() {
@@ -380,6 +436,47 @@ export default function LessonDetailScreen() {
       })
     } catch {
       // dismissed
+    }
+  }
+
+  async function submitReport() {
+    if (!course || submittingReport) return
+    const user = auth.currentUser
+    if (!user) {
+      setReportVisible(false)
+      showAlert('Sign in to report', 'Please sign in before reporting a tutorial.')
+      return
+    }
+
+    setSubmittingReport(true)
+    try {
+      const tutorId = String(course.createdBy || course.tutorId || course.tutor?.uid || '')
+      await setDoc(
+        doc(db, 'tutorialReports', `${course.id}_${user.uid}`),
+        {
+          courseId: course.id,
+          tutorialId: course.id,
+          tutorialTitle: String(course.title || 'Untitled tutorial').slice(0, 180),
+          tutorId,
+          videoUrl: String(activeLesson?.videoUrl || course.videoUrl || ''),
+          reporterId: user.uid,
+          reporterName: String(user.displayName || user.email || 'Klaso user').slice(0, 120),
+          reason: reportReason,
+          details: reportDetails.trim().slice(0, 600),
+          status: 'open',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      )
+      setReportVisible(false)
+      setReportDetails('')
+      showAlert('Report submitted', 'Thanks. Our moderation team will review this tutorial.')
+    } catch (error) {
+      console.error('Unable to submit tutorial report:', error)
+      showAlert('Report not sent', 'We couldn\'t submit your report. Please try again.')
+    } finally {
+      setSubmittingReport(false)
     }
   }
 
@@ -514,6 +611,38 @@ export default function LessonDetailScreen() {
     )
   }
 
+  if (course.moderationStatus === 'restricted') {
+    return (
+      <SafeAreaView style={[styles.safeArea, styles.center, { backgroundColor: colors.background }]}>
+        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+        <View style={[styles.stateIcon, { backgroundColor: colors.dangerLight }]}>
+          <Ionicons name="shield-outline" size={26} color={colors.danger} />
+        </View>
+        <Text style={[styles.stateTitle, { color: colors.text }]}>Tutorial unavailable</Text>
+        <Text style={[styles.stateText, { color: colors.textMuted }]}>This tutorial is currently unavailable while it is reviewed.</Text>
+        <Pressable onPress={() => router.back()} style={[styles.secondaryButton, { borderColor: colors.border, marginTop: 20 }]}>
+          <Text style={[styles.secondaryButtonText, { color: colors.text }]}>Go back</Text>
+        </Pressable>
+      </SafeAreaView>
+    )
+  }
+
+  if (course.lifecycleStatus === 'retired' && !purchaseStatus.checking && !purchaseStatus.hasAccess) {
+    return (
+      <SafeAreaView style={[styles.safeArea, styles.center, { backgroundColor: colors.background }]}>
+        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+        <View style={[styles.stateIcon, { backgroundColor: colors.borderSubtle }]}>
+          <Ionicons name="archive-outline" size={26} color={colors.textMuted} />
+        </View>
+        <Text style={[styles.stateTitle, { color: colors.text }]}>Tutorial retired</Text>
+        <Text style={[styles.stateText, { color: colors.textMuted }]}>This tutorial is no longer available for new learners.</Text>
+        <Pressable onPress={() => router.back()} style={[styles.secondaryButton, { borderColor: colors.border, marginTop: 20 }]}>
+          <Text style={[styles.secondaryButtonText, { color: colors.text }]}>Go back</Text>
+        </Pressable>
+      </SafeAreaView>
+    )
+  }
+
   /* ------------------------------ render ------------------------------ */
 
   const tutorName = typeof course.tutor === 'string' ? course.tutor : course.tutor?.name || ''
@@ -542,15 +671,14 @@ export default function LessonDetailScreen() {
         <Text numberOfLines={1} style={[styles.headerTitle, { color: colors.text }]}>
           Lesson
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Share"
-          onPress={handleShare}
-          style={[styles.iconButton, { backgroundColor: colors.borderSubtle }]}
-          hitSlop={8}
-        >
-          <Ionicons name="share-outline" size={20} color={colors.text} />
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Report tutorial" onPress={() => setReportVisible(true)} style={[styles.iconButton, { backgroundColor: colors.borderSubtle }]} hitSlop={8}>
+            <Ionicons name="flag-outline" size={20} color={colors.text} />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Share" onPress={handleShare} style={[styles.iconButton, { backgroundColor: colors.borderSubtle }]} hitSlop={8}>
+            <Ionicons name="share-outline" size={20} color={colors.text} />
+          </Pressable>
+        </View>
       </View>
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
@@ -647,10 +775,22 @@ export default function LessonDetailScreen() {
                 <View style={styles.lockActions}>
                   <Pressable
                     accessibilityRole="button"
-                    onPress={openPurchase}
-                    style={[styles.lockPrimary, { backgroundColor: colors.primary }]}
+                    onPress={replayPreview}
+                    style={styles.lockSecondary}
                   >
-                    <Text style={styles.lockPrimaryText}>Purchase tutorial</Text>
+                    <Text style={styles.lockSecondaryText}>Replay preview</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={openPurchase}
+                    disabled={processingPayment}
+                    style={[styles.lockPrimary, { backgroundColor: colors.primary }, processingPayment && styles.disabled]}
+                  >
+                    {processingPayment ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.lockPrimaryText}>Purchase tutorial</Text>
+                    )}
                   </Pressable>
                 </View>
               </View>
@@ -825,7 +965,7 @@ export default function LessonDetailScreen() {
               </View>
             )}
 
-            {hasFullAccess ? (
+            {purchaseStatus.hasAccess ? (
               <View style={[styles.reviewForm, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <Text style={[styles.reviewFormTitle, { color: colors.text }]}>
                   {ownReview ? 'Update your review' : 'Rate this tutorial'}
@@ -897,7 +1037,7 @@ export default function LessonDetailScreen() {
                 </Pressable>
               </View>
             ) : (
-              !purchaseStatus.checking && (
+              !purchaseStatus.checking && !isFreeTutorial && (
                 <Text style={[styles.metaText, { color: colors.textMuted }]}>
                   Unlock this tutorial to leave a rating or review.
                 </Text>
@@ -965,10 +1105,11 @@ export default function LessonDetailScreen() {
                 <Pressable
                   accessibilityRole="button"
                   onPress={openPurchase}
-                  style={[styles.footerButton, { backgroundColor: colors.primary }]}
+                  disabled={processingPayment}
+                  style={[styles.footerButton, { backgroundColor: colors.primary }, processingPayment && styles.disabled]}
                 >
                   <Text style={styles.primaryButtonText}>
-                    {Number(course.price) > 0 ? 'Unlock tutorial' : 'Get this tutorial'}
+                    {processingPayment ? 'Opening checkout...' : 'Unlock tutorial'}
                   </Text>
                 </Pressable>
               </View>
@@ -1000,6 +1141,79 @@ export default function LessonDetailScreen() {
           </View>
         )}
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={purchasePromptVisible && previewLocked && !hasFullAccess}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPurchasePromptVisible(false)}
+      >
+        <View style={styles.purchaseModalBackdrop}>
+          <View style={[styles.purchaseModalCard, { backgroundColor: colors.surface }]}>
+            <View style={[styles.purchaseModalIcon, { backgroundColor: colors.primaryLight }]}>
+              <Ionicons name="lock-closed" size={22} color={colors.primary} />
+            </View>
+            <Text style={[styles.purchaseModalTitle, { color: colors.text }]}>Your preview has ended</Text>
+            <Text style={[styles.purchaseModalText, { color: colors.textSecondary }]}>
+              Unlock the full tutorial and every lesson with lifetime access.
+            </Text>
+            <Text style={[styles.purchaseModalPrice, { color: colors.text }]}>{formatNaira(course.price)}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Purchase tutorial"
+              onPress={openPurchase}
+              disabled={processingPayment}
+              style={[styles.purchaseModalButton, { backgroundColor: colors.primary }, processingPayment && styles.disabled]}
+            >
+              {processingPayment ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={styles.primaryButtonText}>Purchase tutorial</Text>
+              )}
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={replayPreview}
+              disabled={processingPayment}
+              style={styles.purchaseModalDismiss}
+            >
+              <Text style={[styles.purchaseModalDismissText, { color: colors.primary }]}>Replay 30-second preview</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setPurchasePromptVisible(false)}
+              style={styles.purchaseModalDismiss}
+            >
+              <Text style={[styles.purchaseModalDismissText, { color: colors.textMuted }]}>Not now</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={reportVisible} transparent animationType="slide" onRequestClose={() => !submittingReport && setReportVisible(false)}>
+        <View style={styles.reportModalBackdrop}>
+          <View style={[styles.reportModalCard, { backgroundColor: colors.surface }]}>
+            <View style={styles.reportModalHeader}>
+              <Text style={[styles.purchaseModalTitle, { color: colors.text, marginTop: 0, textAlign: 'left' }]}>Report tutorial</Text>
+              <Pressable onPress={() => setReportVisible(false)} disabled={submittingReport} hitSlop={10}>
+                <Ionicons name="close" size={22} color={colors.textMuted} />
+              </Pressable>
+            </View>
+            <Text style={[styles.purchaseModalText, { color: colors.textSecondary, textAlign: 'left' }]}>Tell us what is wrong with this tutorial. Your report is reviewed by Klaso moderators.</Text>
+            <View style={styles.reportReasons}>
+              {REPORT_REASONS.map((reason) => (
+                <Pressable key={reason} onPress={() => setReportReason(reason)} style={[styles.reportReason, { borderColor: reportReason === reason ? colors.primary : colors.border }, reportReason === reason && { backgroundColor: colors.primaryLight }]}>
+                  <Text style={[styles.reportReasonText, { color: reportReason === reason ? colors.primary : colors.textSecondary }]}>{reason}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <TextInput value={reportDetails} onChangeText={(value) => setReportDetails(value.slice(0, 600))} placeholder="Add details (optional)" placeholderTextColor={colors.textMuted} multiline maxLength={600} editable={!submittingReport} style={[styles.reportInput, { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.text }]} />
+            <Pressable onPress={submitReport} disabled={submittingReport} style={[styles.purchaseModalButton, { backgroundColor: colors.primary }, submittingReport && styles.disabled]}>
+              {submittingReport ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Submit report</Text>}
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   )
 }
@@ -1073,6 +1287,7 @@ const styles = StyleSheet.create({
     width: 38,
   },
   headerTitle: { flex: 1, fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  headerActions: { flexDirection: 'row', gap: 8 },
 
   // States
   stateIcon: {
@@ -1164,6 +1379,34 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
   },
   lockPrimaryText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  purchaseModalBackdrop: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(3, 7, 18, 0.62)',
+    flex: 1,
+    justifyContent: 'center',
+    padding: 24,
+  },
+  purchaseModalCard: {
+    alignItems: 'center',
+    borderRadius: 20,
+    maxWidth: 420,
+    padding: 24,
+    width: '100%',
+  },
+  purchaseModalIcon: { alignItems: 'center', borderRadius: 24, height: 48, justifyContent: 'center', width: 48 },
+  purchaseModalTitle: { fontSize: 20, fontWeight: '800', marginTop: 16, textAlign: 'center' },
+  purchaseModalText: { fontSize: 14, lineHeight: 20, marginTop: 8, textAlign: 'center' },
+  purchaseModalPrice: { fontSize: 22, fontWeight: '800', marginTop: 16 },
+  purchaseModalButton: { alignItems: 'center', borderRadius: 12, height: 50, justifyContent: 'center', marginTop: 20, width: '100%' },
+  purchaseModalDismiss: { alignItems: 'center', minHeight: 42, justifyContent: 'center', marginTop: 6, paddingHorizontal: 16 },
+  purchaseModalDismissText: { fontSize: 14, fontWeight: '600' },
+  reportModalBackdrop: { backgroundColor: 'rgba(3, 7, 18, 0.62)', flex: 1, justifyContent: 'flex-end' },
+  reportModalCard: { borderTopLeftRadius: 22, borderTopRightRadius: 22, gap: 14, padding: 20 },
+  reportModalHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
+  reportReasons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  reportReason: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 11, paddingVertical: 7 },
+  reportReasonText: { fontSize: 12, fontWeight: '600' },
+  reportInput: { borderRadius: 12, borderWidth: 1, fontSize: 14, height: 96, padding: 12, textAlignVertical: 'top' },
 
   // Title block
   title: { fontSize: 22, fontWeight: '700', letterSpacing: -0.3, lineHeight: 29, marginTop: 16 },

@@ -1,10 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useRouter } from 'expo-router'
+import { VideoView, useVideoPlayer } from 'expo-video'
 import { onAuthStateChanged } from 'firebase/auth'
 import { collection, doc, getDocs, runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
+  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -31,6 +33,7 @@ const TABS = [
   { id: 'users', label: 'Users', icon: 'people-outline' },
   { id: 'overview', label: 'Overview', icon: 'bar-chart-outline' },
   { id: 'payouts', label: 'Payouts', icon: 'cash-outline' },
+  { id: 'reports', label: 'Reports', icon: 'flag-outline' },
 ]
 
 const ROLES = [
@@ -43,8 +46,8 @@ const ROLES = [
   },
 ]
 
-const ROLE_COLORS = { student: '#2563EB', tutor: '#15803D', admin: '#7C3AED' }
-const SUCCESS = '#15803D'
+const ROLE_COLORS = { student: '#2563EB', tutor: '#1D4ED8', admin: '#7C3AED' }
+const SUCCESS = '#1D4ED8'
 const WARNING = '#B45309'
 
 const TX_STATUS = {
@@ -54,6 +57,7 @@ const TX_STATUS = {
 }
 
 const PAGE_SIZE = 15
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'
 
 function toDate(value) {
   if (!value) return null
@@ -117,6 +121,7 @@ export default function AdminPanel() {
   const [enrollmentsCount, setEnrollmentsCount] = useState(0)
   const [transactions, setTransactions] = useState([])
   const [withdrawals, setWithdrawals] = useState([])
+  const [tutorialReports, setTutorialReports] = useState([])
 
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -168,12 +173,13 @@ export default function AdminPanel() {
   /* ----------------------------- data ----------------------------- */
 
   const loadData = useCallback(async () => {
-    const [usersRes, coursesRes, enrollmentsRes, txRes, withdrawalsRes] = await Promise.allSettled([
+    const [usersRes, coursesRes, enrollmentsRes, txRes, withdrawalsRes, reportsRes] = await Promise.allSettled([
       getDocs(collection(db, 'users')),
       getDocs(collection(db, 'courses')),
       getDocs(collection(db, 'enrollments')),
       getDocs(collection(db, 'transactions')),
       getDocs(collection(db, 'withdrawals')),
+      getDocs(collection(db, 'tutorialReports')),
     ])
 
     if (!mounted.current) return
@@ -209,6 +215,12 @@ export default function AdminPanel() {
       setWithdrawals(list)
     } else {
       failed.push('withdrawals')
+    }
+
+    if (reportsRes.status === 'fulfilled') {
+      setTutorialReports(reportsRes.value.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (toDate(b.updatedAt || b.createdAt)?.getTime() || 0) - (toDate(a.updatedAt || a.createdAt)?.getTime() || 0)))
+    } else {
+      failed.push('reports')
     }
 
     setLoadError(failed.length ? `Could not load: ${failed.join(', ')}. Pull down to retry.` : '')
@@ -328,6 +340,8 @@ export default function AdminPanel() {
     [transactions, txFilter]
   )
 
+  const openReports = useMemo(() => tutorialReports.filter((report) => report.status === 'open'), [tutorialReports])
+
   /* ---------------------------- actions --------------------------- */
 
   async function approveWithdrawal(withdrawal) {
@@ -432,6 +446,10 @@ export default function AdminPanel() {
 
   async function approveTutor(user) {
     if (busy[user.id]) return
+    if (!user.credential?.key) {
+      showAlert('Credential required', 'Ask the applicant to submit a certificate, transcript, or current-semester result before approving this tutor profile.')
+      return
+    }
     setBusyFlag(user.id, true)
     try {
       const batch = writeBatch(db)
@@ -546,6 +564,44 @@ export default function AdminPanel() {
     )
   }
 
+  function moderateReport(report, action) {
+    const labels = { restrict: 'Restrict tutorial', delete: 'Delete tutorial', remove_tutor: 'Remove tutor' }
+    const descriptions = {
+      restrict: 'The tutorial will no longer be playable while the review is resolved.',
+      delete: 'The tutorial and its uploaded media will be permanently deleted. Purchase records are retained.',
+      remove_tutor: 'This tutor will be changed to a student and all of their tutorials will be restricted.',
+    }
+    showAlert(labels[action], descriptions[action], [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: labels[action],
+        style: 'destructive',
+        onPress: async () => {
+          const busyKey = `report:${report.id}`
+          setBusyFlag(busyKey, true)
+          try {
+            const token = await auth.currentUser?.getIdToken()
+            if (!token) throw new Error('Sign in again to continue.')
+            const response = await fetch(`${API_URL}/api/admin/tutorial-reports/${encodeURIComponent(report.id)}/actions`, {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action }),
+            })
+            const data = await response.json().catch(() => ({}))
+            if (!response.ok) throw new Error(data.error || 'Unable to apply this moderation action.')
+            showToast(data.message || 'Moderation action applied.')
+            await loadData()
+          } catch (error) {
+            console.error('Unable to moderate tutorial report:', error)
+            showAlert('Action not completed', error.message || 'Please try again.')
+          } finally {
+            setBusyFlag(busyKey, false)
+          }
+        },
+      },
+    ])
+  }
+
   /* ------------------------------ UI ------------------------------ */
 
   const header = (
@@ -638,7 +694,12 @@ export default function AdminPanel() {
       {header}
 
       {/* Tabs */}
-      <View style={[styles.tabBar, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={[styles.tabBar, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}
+        contentContainerStyle={styles.tabBarContent}
+      >
         {TABS.map((tab) => {
           const active = activeTab === tab.id
           return (
@@ -664,10 +725,15 @@ export default function AdminPanel() {
                   <Text style={styles.badgeText}>{pendingTutors.length}</Text>
                 </View>
               )}
+              {tab.id === 'reports' && openReports.length > 0 && (
+                <View style={[styles.badge, { backgroundColor: colors.danger }]}>
+                  <Text style={styles.badgeText}>{openReports.length}</Text>
+                </View>
+              )}
             </Pressable>
           )
         })}
-      </View>
+      </ScrollView>
 
       <ScrollView
         contentContainerStyle={styles.container}
@@ -752,6 +818,10 @@ export default function AdminPanel() {
                 onReject={rejectWithdrawal}
               />
             )}
+
+            {activeTab === 'reports' && (
+              <ReportsTab reports={tutorialReports} busy={busy} nameOf={nameOf} onModerate={moderateReport} />
+            )}
           </>
         )}
       </ScrollView>
@@ -767,7 +837,7 @@ export default function AdminPanel() {
           <View
             style={[
               styles.toast,
-              { backgroundColor: toast.type === 'neutral' ? colors.text : '#14532D' },
+              { backgroundColor: toast.type === 'neutral' ? colors.text : '#1E3A8A' },
             ]}
           >
             <Ionicons
@@ -824,14 +894,38 @@ function ApprovalsTab({ pending, busy, onApprove, onDecline }) {
 
 function PendingCard({ tutor, busy, onApprove, onDecline }) {
   const { colors } = useTheme()
+  const showAlert = useAppDialog()
   const [expanded, setExpanded] = useState(false)
+  const [openingCredential, setOpeningCredential] = useState(false)
 
   const applied = formatDate(tutor.createdAt)
   const rate = typeof tutor.hourlyRate === 'number' ? `${formatNaira(tutor.hourlyRate)} per hour` : null
   const qualification = tutor.qualification || tutor.education || null
   const bio = (tutor.bio || '').trim()
   const longBio = bio.length > 140
-  const incomplete = !tutor.subject || !qualification || !rate || !bio
+  const credential = tutor.credential
+  const incomplete = !tutor.subject || !qualification || !rate || !bio || !credential?.key
+
+  const openCredential = async () => {
+    if (!credential?.key || openingCredential) return
+    setOpeningCredential(true)
+    try {
+      const idToken = await auth.currentUser?.getIdToken()
+      if (!idToken) throw new Error('Sign in again to review this document.')
+      const response = await fetch(`${API_URL}/api/admin/tutor-credentials/${encodeURIComponent(tutor.id)}/review-link`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}` },
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || !data.url) throw new Error(data.error || 'Unable to open the credential.')
+      await Linking.openURL(data.url)
+    } catch (error) {
+      console.error('Unable to open tutor credential:', error)
+      showAlert('Credential unavailable', error.message || 'We couldn\'t open this credential. Please try again.')
+    } finally {
+      setOpeningCredential(false)
+    }
+  }
 
   return (
     <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -871,6 +965,23 @@ function PendingCard({ tutor, busy, onApprove, onDecline }) {
           )}
         </View>
       )}
+
+      {credential?.key ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open applicant credential"
+          disabled={openingCredential}
+          onPress={openCredential}
+          style={[styles.credentialReview, { backgroundColor: colors.primaryLight, borderColor: colors.border }, openingCredential && styles.disabled]}
+        >
+          {openingCredential ? <ActivityIndicator size="small" color={colors.primary} /> : <Ionicons name="document-text-outline" size={18} color={colors.primary} />}
+          <View style={styles.flex}>
+            <Text numberOfLines={1} style={[styles.credentialReviewTitle, { color: colors.text }]}>{credential.name || 'Applicant credential'}</Text>
+            <Text style={[styles.credentialReviewSub, { color: colors.textMuted }]}>Private document — open for review</Text>
+          </View>
+          <Ionicons name="open-outline" size={18} color={colors.primary} />
+        </Pressable>
+      ) : null}
 
       {incomplete && (
         <View style={[styles.notice, { backgroundColor: tint(WARNING, '1A') }]}>
@@ -1172,6 +1283,80 @@ function RoleSheet({ user, onClose, onSelect }) {
         </View>
       </View>
     </Modal>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Reports                                                             */
+/* ------------------------------------------------------------------ */
+
+function ReportsTab({ reports, busy, nameOf, onModerate }) {
+  const { colors } = useTheme()
+
+  return (
+    <View>
+      <View style={styles.sectionHeader}>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Tutorial reports</Text>
+        <Text style={[styles.mutedText, { color: colors.textMuted }]}>Review reported content before taking action.</Text>
+      </View>
+      {reports.length === 0 ? (
+        <EmptyState icon="flag-outline" title="No tutorial reports" message="Reports from students will appear here." />
+      ) : (
+        reports.map((report) => (
+          <ReportedTutorialCard key={report.id} report={report} busy={!!busy[`report:${report.id}`]} nameOf={nameOf} onModerate={onModerate} />
+        ))
+      )}
+    </View>
+  )
+}
+
+function ReportedTutorialCard({ report, busy, nameOf, onModerate }) {
+  const { colors } = useTheme()
+  const player = useVideoPlayer(report.videoUrl || null, (instance) => {
+    instance.loop = false
+  })
+  const status = report.status || 'open'
+
+  return (
+    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={styles.rowCenter}>
+        <View style={[styles.reportIcon, { backgroundColor: status === 'open' ? colors.dangerLight : colors.borderSubtle }]}>
+          <Ionicons name="flag" size={18} color={status === 'open' ? colors.danger : colors.textMuted} />
+        </View>
+        <View style={styles.flex}>
+          <Text numberOfLines={2} style={[styles.cardTitle, { color: colors.text }]}>{report.tutorialTitle || 'Untitled tutorial'}</Text>
+          <Text style={[styles.cardSub, { color: colors.textMuted }]}>{formatDate(report.createdAt) || 'Date unknown'}</Text>
+        </View>
+        <Pill label={status === 'open' ? 'Open' : status} color={status === 'open' ? colors.danger : SUCCESS} />
+      </View>
+
+      {!!report.videoUrl && (
+        <View style={styles.reportVideoWrap}>
+          <VideoView player={player} style={styles.reportVideo} contentFit="contain" nativeControls allowsFullscreen />
+        </View>
+      )}
+
+      <View style={[styles.detailBlock, { borderColor: colors.borderSubtle }]}>
+        <DetailRow label="Reason" value={report.reason || 'Not specified'} emphasize />
+        <DetailRow label="Reported by" value={report.reporterName || nameOf(report.reporterId)} />
+        <DetailRow label="Tutor" value={nameOf(report.tutorId)} />
+        {!!report.details && <DetailRow label="Details" value={report.details} />}
+      </View>
+
+      {status === 'open' && (
+        <View style={styles.reportActions}>
+          <Pressable disabled={busy} onPress={() => onModerate(report, 'restrict')} style={[styles.reportAction, { borderColor: WARNING }, busy && styles.disabled]}>
+            <Text style={[styles.reportActionText, { color: WARNING }]}>Restrict</Text>
+          </Pressable>
+          <Pressable disabled={busy} onPress={() => onModerate(report, 'remove_tutor')} style={[styles.reportAction, { borderColor: colors.danger }, busy && styles.disabled]}>
+            <Text style={[styles.reportActionText, { color: colors.danger }]}>Remove tutor</Text>
+          </Pressable>
+          <Pressable disabled={busy} onPress={() => onModerate(report, 'delete')} style={[styles.reportDeleteAction, { backgroundColor: colors.danger }, busy && styles.disabled]}>
+            {busy ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.approveText}>Delete video</Text>}
+          </Pressable>
+        </View>
+      )}
+    </View>
   )
 }
 
@@ -1487,12 +1672,13 @@ const styles = StyleSheet.create({
   secondaryButtonText: { fontSize: 14, fontWeight: '600' },
 
   // Tabs
-  tabBar: { borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row' },
+  tabBar: { borderBottomWidth: StyleSheet.hairlineWidth, flexGrow: 0 },
+  tabBarContent: { flexDirection: 'row' },
   tab: {
     alignItems: 'center',
     borderBottomColor: 'transparent',
     borderBottomWidth: 2,
-    flex: 1,
+    width: 108,
     flexDirection: 'row',
     gap: 6,
     height: 48,
@@ -1533,6 +1719,9 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 15, fontWeight: '700' },
   cardSub: { fontSize: 13, marginTop: 1 },
   cardMeta: { fontSize: 12 },
+  credentialReview: { alignItems: 'center', borderRadius: 10, borderWidth: 1, flexDirection: 'row', gap: 10, marginTop: 12, padding: 11 },
+  credentialReviewTitle: { fontSize: 13, fontWeight: '700' },
+  credentialReviewSub: { fontSize: 11, marginTop: 2 },
 
   avatar: {
     alignItems: 'center',
@@ -1565,6 +1754,15 @@ const styles = StyleSheet.create({
   declineText: { fontSize: 14, fontWeight: '600' },
   approveBtn: { flex: 2 },
   approveText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+
+  // Reports
+  reportIcon: { alignItems: 'center', borderRadius: 18, height: 36, justifyContent: 'center', width: 36 },
+  reportVideoWrap: { aspectRatio: 16 / 9, backgroundColor: '#000000', borderRadius: 10, marginTop: 12, overflow: 'hidden' },
+  reportVideo: { height: '100%', width: '100%' },
+  reportActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
+  reportAction: { alignItems: 'center', borderRadius: 9, borderWidth: 1, height: 40, justifyContent: 'center', paddingHorizontal: 12 },
+  reportActionText: { fontSize: 12, fontWeight: '700' },
+  reportDeleteAction: { alignItems: 'center', borderRadius: 9, flex: 1, height: 40, justifyContent: 'center', minWidth: 110, paddingHorizontal: 12 },
 
   // Users
   search: {

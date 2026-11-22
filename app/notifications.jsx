@@ -104,8 +104,8 @@ export default function NotificationsScreen() {
             style={[
               styles.iconCircle,
               {
-                backgroundColor: isDark ? '#14331C' : '#ECFDF5',
-                borderColor: isDark ? '#1E462E' : '#BBF7D0',
+                backgroundColor: isDark ? '#172554' : '#EFF6FF',
+                borderColor: isDark ? '#1E3A8A' : '#BFDBFE',
               },
             ]}
           >

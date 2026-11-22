@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 18,
   },
-  balanceLabel: { color: '#DDEDE1', fontSize: 12, fontWeight: '600' },
+  balanceLabel: { color: '#DBEAFE', fontSize: 12, fontWeight: '600' },
   balanceAmount: { marginTop: 8, color: '#FFFFFF', fontSize: 30, fontWeight: '800' },
   card: {
     marginTop: 18,

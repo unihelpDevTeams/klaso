@@ -33,7 +33,7 @@ export default function SearchScreen() {
           snapshot.docs.map((courseDoc) => ({
             id: courseDoc.id,
             ...courseDoc.data(),
-          }))
+          })).filter((course) => course.lifecycleStatus !== 'retired' && course.moderationStatus !== 'restricted')
         )
         setLoading(false)
         setError('')
@@ -73,8 +73,8 @@ export default function SearchScreen() {
 
   const openCourse = (course) => {
     router.push({
-      pathname: '/course-details',
-      params: { id: course.id, title: course.title },
+      pathname: '/screens/lesson',
+      params: { courseId: course.id, title: course.title },
     })
   }
 
@@ -105,7 +105,7 @@ export default function SearchScreen() {
           <View
             style={[
               styles.thumbnailFallback,
-              { backgroundColor: isDark ? '#1C2920' : '#E8F5E9' },
+              { backgroundColor: isDark ? '#1E293B' : '#EFF6FF' },
             ]}
           >
             <Ionicons name="book-outline" size={30} color={colors.primary} />

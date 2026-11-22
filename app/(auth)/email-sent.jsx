@@ -60,13 +60,13 @@ export default function EmailSent() {
           <View
             style={[
               styles.iconCircle,
-              { backgroundColor: isDark ? '#14331C' : '#DCFCE7' },
+              { backgroundColor: isDark ? '#172554' : '#DBEAFE' },
             ]}
           >
             <View
               style={[
                 styles.iconInner,
-                { backgroundColor: isDark ? '#1C4A2A' : '#BBF7D0' },
+                { backgroundColor: isDark ? '#1E3A8A' : '#BFDBFE' },
               ]}
             >
               <Ionicons name="mail-unread-outline" size={48} color={colors.primary} />
@@ -82,8 +82,8 @@ export default function EmailSent() {
               style={[
                 styles.emailBadge,
                 {
-                  backgroundColor: isDark ? '#1C2920' : '#E8F5E9',
-                  color: isDark ? '#4ADE80' : '#15803D',
+                  backgroundColor: isDark ? '#1E293B' : '#EFF6FF',
+                  color: isDark ? '#60A5FA' : '#1D4ED8',
                   borderColor: colors.border,
                 },
               ]}
@@ -96,7 +96,7 @@ export default function EmailSent() {
             style={[
               styles.noticeBox,
               {
-                backgroundColor: isDark ? '#1C2920' : '#F0FDF4',
+                backgroundColor: isDark ? '#1E293B' : '#EFF6FF',
                 borderColor: colors.border,
               },
             ]}
@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   errorText: { color: '#DC2626' },
-  successText: { color: '#15803D' },
+  successText: { color: '#1D4ED8' },
   primaryButton: {
     width: '100%',
     height: 52,

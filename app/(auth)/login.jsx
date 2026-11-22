@@ -94,20 +94,6 @@ export default function Login() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.heading}>
-            <View
-              style={[
-                styles.badge,
-                {
-                  backgroundColor: isDark ? '#14331C' : '#F0FDF4',
-                  borderColor: isDark ? '#1C4A2A' : '#BBF7D0',
-                },
-              ]}
-            >
-              <Ionicons name="sparkles" size={12} color={colors.primary} />
-              <Text style={[styles.badgeText, { color: colors.primary }]}>
-                WELCOME BACK
-              </Text>
-            </View>
             <Text style={[styles.title, { color: colors.text }]}>Continue Your Learning</Text>
             <Text style={[styles.subtitle, { color: colors.textMuted }]}>
               Pick up where you left off with courses & tutors.

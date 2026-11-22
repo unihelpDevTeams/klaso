@@ -78,8 +78,8 @@ export default function TabUploadScreen() {
           style={[
             styles.iconCircle,
             {
-              backgroundColor: isDark ? '#14331C' : '#F0FDF4',
-              borderColor: isDark ? '#1C4A2A' : '#BBF7D0',
+              backgroundColor: isDark ? '#172554' : '#EFF6FF',
+              borderColor: isDark ? '#1E3A8A' : '#BFDBFE',
             },
           ]}
         >

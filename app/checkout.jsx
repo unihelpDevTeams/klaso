@@ -111,7 +111,7 @@ export default function CheckoutScreen() {
           disabled={verificationState.loading}
           onPress={() => {
             if (txRef) {
-              router.replace({ pathname: '/course-details', params: { id: courseId, title } })
+              router.replace({ pathname: '/screens/lesson', params: { courseId, title } })
               return
             }
             router.back()
