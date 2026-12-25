@@ -54,6 +54,7 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="course-details" options={{ presentation: 'card' }} />
         <Stack.Screen name="checkout" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="payment-validation" options={{ presentation: 'card' }} />
         <Stack.Screen name="screens/lesson" options={{ presentation: 'card' }} />
       </Stack>
     </>

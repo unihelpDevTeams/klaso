@@ -27,6 +27,11 @@ const TABS = [
   { id: 'history', label: 'History', icon: 'receipt-outline' },
 ]
 
+const isDebitedPending = (item) => {
+  const status = String(item.status || '').toLowerCase()
+  return Boolean(item.debited || item.charged || item.amountDebited || status.includes('debit') || status.includes('charged'))
+}
+
 export default function PurchasesScreen() {
   const router = useRouter()
   const { colors, isDark } = useTheme()
@@ -277,7 +282,16 @@ export default function PurchasesScreen() {
         styles.historyCard,
         { backgroundColor: colors.card, borderColor: colors.border },
       ]}
-      onPress={() => setSelectedReceipt(item)}
+      onPress={() => router.push({
+        pathname: '/payment-validation',
+        params: {
+          reference: item.reference || item.id,
+          status: item.status || 'pending',
+          debited: String(isDebitedPending(item)),
+          title: item.courseTitle || item.title || '',
+          courseId: item.courseId || '',
+        },
+      })}
     >
       <View style={styles.receiptIconCol}>
         <View
@@ -297,7 +311,7 @@ export default function PurchasesScreen() {
           </Text>
             <View style={styles.statusSuccessBadge}>
               <Ionicons name="ellipse" size={9} color={item.status?.toLowerCase() === 'completed' ? '#1D4ED8' : colors.textMuted} />
-              <Text style={[styles.statusSuccessText, { color: colors.textMuted }]}>{item.status || '—'}</Text>
+              <Text style={[styles.statusSuccessText, { color: isDebitedPending(item) ? '#B45309' : colors.textMuted }]}>{isDebitedPending(item) ? 'Debited • Pending' : item.status || '—'}</Text>
           </View>
         </View>
 
